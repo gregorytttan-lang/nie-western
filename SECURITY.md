@@ -242,6 +242,72 @@ already know.
   enough to be worth having has to be checked against both, and this one was
   checked against one. Consolidating on a single file is the durable fix.
 
+## Review of 2026-12-18 — stored XSS on the staff screens
+
+Since September the app gained a PayNow QR, busy mode, an auto-update check and
+a second payment button. The September work survived: `STAFF_PWD` is gone from
+every file, staff still sign in through Firebase Authentication, and no new
+Firebase path was introduced, so the rule set still covers everything the code
+touches.
+
+Two injection findings, both fixed in this review.
+
+### 1. Order text rendered unescaped on signed-in staff screens — high
+
+`renderKitchen` printed `item.name` and the chosen options straight into
+`innerHTML`, as did the order list in Admin and the Reports summary. Free text
+right beside them — `remarks`, `staffReply`, `customerReply` — was already
+escaped, so the escaping helper existed and these three sites had simply been
+missed.
+
+Item names look trustworthy because they normally come from the menu, but the
+order record is written by the **customer's** browser, and the rules allow any
+unauthenticated caller to create one:
+
+```json
+"$orderId": { ".read": true, ".write": true }
+```
+
+There is no `.validate`, so anybody who knows the database URL — which ships
+inside the public customer page and cannot be hidden — can PUT an order whose
+item name carries markup. It then renders on the kitchen tablet, which holds a
+signed-in Firebase staff session. Script running there inherits that session and
+can read and delete `orders`, `archives`, `payouts` and `float` — the exact data
+the September rules were written to protect. No credentials needed.
+
+Fixed by escaping all three sites with the existing `escHtml`.
+
+### 2. Queue numbers interpolated without coercion — medium
+
+`fmtQ` was `String(n).padStart(3,"0")` in both `nie_western_v2.html` and
+`nie-display.html`, and its result goes directly into `innerHTML` in several
+places. A string `queueNo` carrying markup passed through untouched.
+
+On the display this is reachable by anyone: `queue_display` is world-writable
+because the unattended display tablet has no sign-in, so a stranger could write
+an entry and have it render on the screen customers watch. The display holds no
+staff session, so this is defacement rather than data theft. The same helper is
+used on staff screens, where an attacker-written order makes it the same issue
+as finding 1.
+
+Fixed by coercing to a number in both files — queue numbers are always numeric,
+so nothing legitimate changes. The Firebase key placed into the display's
+`data-id` attribute is now escaped too; keys may contain quote and angle
+characters.
+
+### Not fixed: order totals are decided by the customer's browser
+
+`cartTotal()` runs in the customer's phone, and the PayNow QR is built from
+`pendingOrder.total` client-side. Nothing server-side checks that the total
+matches the items, or that the items and prices exist on the menu, so a tampered
+order can reach the kitchen with any total — and the QR will ask for exactly
+that amount, so the payment looks correct.
+
+Staff see the total on the ticket, which is the only control today. The rules
+could close most of it: keep the price list in Firebase (public read,
+staff write) and add `.validate` on `orders` so each line's price and the total
+must agree with it. That is real work and was not attempted here.
+
 ## Status
 
 Closed as of 2026-09-08, verified against the live database:

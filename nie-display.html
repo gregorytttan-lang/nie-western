@@ -311,7 +311,13 @@ function speakNumber(queueNo,times){
 }
 setInterval(function(){ if(window.speechSynthesis&&!window.speechSynthesis.speaking) window.speechSynthesis.resume(); },5000);
 
-function fmtQ(n){ return String(n).padStart(3,'0'); }
+// Coerced to a number: queue_display is world-writable (the unattended display
+// tablet has no sign-in), and this value goes straight into innerHTML below.
+// Firebase keys may contain quote and angle characters, and this one is placed
+// into an HTML attribute.
+function escAttr(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(m){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
+function fmtQ(n){ var x = Number(n); return String(isFinite(x) ? Math.trunc(x) : 0).padStart(3,'0'); }
 function getActive(){ return Object.entries(entries).filter(function(kv){return kv[1].status==='serving'&&kv[1].queueNo!=null;}).sort(function(a,b){return b[1].calledAt-a[1].calledAt;}).slice(0,MAX_ACTIVE); }
 // -- MENU BOARD --------------------------------------------------------------
 // Shown whenever no number is being called. Tap an item to grey it out as
@@ -405,7 +411,7 @@ function renderDisplay(){
       var remain=Math.max(0,60-elapsed);
       var offset=Math.min(RING_C,(elapsed/60)*RING_C).toFixed(2);
       var urgent=remain<=15, sc=urgent?'#DC2626':'#4ADE80';
-      html+='<div class="s-card active" data-id="'+id+'"><div class="card-radial"></div>'
+      html+='<div class="s-card active" data-id="'+escAttr(id)+'"><div class="card-radial"></div>'
            +'<div class="q-hash">#</div><div class="q-num">'+fmtQ(e.queueNo)+'</div>'
            +'<div class="ring-wrap"><svg viewBox="0 0 100 100" width="82" height="82">'
            +'<circle cx="50" cy="50" r="'+RING_R+'" fill="none" stroke="#1C1408" stroke-width="7"/>'
