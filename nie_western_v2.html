@@ -665,7 +665,11 @@ function buildPayNowQR(amount){
   return body+crc16(body);
 }
 const STALL = "NIE Western Food";
-const fmtQ  = n => "#" + String(n).padStart(3,"0");
+// Coerced to a number on purpose. Queue numbers are interpolated straight into
+// innerHTML in several places, and an order record is writable by any
+// unauthenticated caller, so a string queueNo carrying markup would otherwise
+// render as HTML on a signed-in staff screen.
+const fmtQ  = n => { const x = Number(n); return "#" + String(Number.isFinite(x) ? Math.trunc(x) : 0).padStart(3,"0"); };
 const fmtS  = n => "$" + Number(n).toFixed(2);
 
 function screenshotQR(){
@@ -2693,8 +2697,8 @@ function renderKitchen(){
           const ad = addons(item);
           return `<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:${i<order.items.length-1?"1px solid #E5E0D8":"none"}">
             <div style="flex:1">
-              <div style="font-size:26px;font-weight:700;color:#1C1917;line-height:1.2">${item.name}</div>
-              ${ad.length?`<div style="font-size:16px;color:#7C3AED;margin-top:4px;font-weight:500">${ad.map(c=>typeof c==="object"?c.name:c).join(", ")}</div>`:""}
+              <div style="font-size:26px;font-weight:700;color:#1C1917;line-height:1.2">${escHtml(item.name)}</div>
+              ${ad.length?`<div style="font-size:16px;color:#7C3AED;margin-top:4px;font-weight:500">${ad.map(c=>escHtml(typeof c==="object"?c.name:c)).join(", ")}</div>`:""}
             </div>
             <span style="font-family:'Playfair Display',serif;font-weight:700;color:#C4572A;font-size:28px;margin-left:12px">×${item.qty}</span>
           </div>`;
@@ -3460,7 +3464,7 @@ function renderOrderList(){
             <span style="font-size:12px;color:#78716C">${tme(o.createdAt)}</span>
             <span style="font-size:11px;color:#A8A29E">${new Date(o.createdAt).toLocaleDateString("en-SG")}</span>
           </div>
-          <div style="font-size:11px;color:#78716C;margin-top:2px">${(o.items||[]).map(i=>`${i.qty}\u00d7${i.name}`).join(", ")}</div>
+          <div style="font-size:11px;color:#78716C;margin-top:2px">${(o.items||[]).map(i=>`${escHtml(i.qty)}\u00d7${escHtml(i.name)}`).join(", ")}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0">
           <span style="font-family:'Playfair Display',serif;font-weight:700;font-size:14px;color:#1C1917">${fmtS(o.total)}</span>
@@ -3677,7 +3681,7 @@ function renderReports(){
               <span style="font-size:10px;background:#F5F3F0;color:#78716C;border-radius:6px;padding:2px 8px">${o.status}</span>
               <span style="font-size:12px;color:rgba(255,255,255,0.6)">${tme(o.createdAt)}</span>
             </div>
-            <div style="font-size:11px;color:#78716C;margin-top:2px">${o.items.map(i=>`${i.qty}×${i.name}`).join(", ").slice(0,60)}</div>
+            <div style="font-size:11px;color:#78716C;margin-top:2px">${escHtml(o.items.map(i=>`${i.qty}×${i.name}`).join(", ").slice(0,60))}</div>
           </div>
           <span style="font-family:'Playfair Display',serif;font-weight:700;font-size:13px;color:#1C1917;margin-left:12px">${fmtS(o.total)}</span>
         </div>`).join("")}</div>
