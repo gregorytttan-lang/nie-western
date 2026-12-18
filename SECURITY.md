@@ -295,7 +295,48 @@ so nothing legitimate changes. The Firebase key placed into the display's
 `data-id` attribute is now escaped too; keys may contain quote and angle
 characters.
 
-### Not fixed: order totals are decided by the customer's browser
+### Price tampering — mitigated on the staff side 2026-12-18
+
+`cartTotal()` runs on the customer's phone and the PayNow QR is built from
+`pendingOrder.total`, so a tampered order can reach the kitchen with any total
+and the QR will request exactly that amount, making the payment screenshot look
+correct.
+
+**Why this is not fixed with a rule.** Realtime Database rules cannot sum a
+list, so no `.validate` can check that a total matches its items. A rule could
+check each line's price against a published price list, but a rule that wrongly
+refuses a genuine order mid-service is worse than the problem it solves — this
+app has already lost a morning to exactly that (the queue-number incident of
+2026-09-09).
+
+**What was done instead.** `orderPriceCheck()` recomputes the order on the staff
+device, which holds the real menu, and compares:
+
+* each line's price against `menu` by item id — so a line priced at $0.10 is
+  caught even when the order's own total agrees with it;
+* the daily special against the Firebase `special` node, which only staff can
+  write;
+* the recomputed total, including the takeaway box charge worked out from
+  `order.dining` and `lineNeedsBox`, against the stored `total`.
+
+A mismatch shows as a red **PRICE MISMATCH** banner at the top of the kitchen
+card with the amount that should be charged, and `markCashPaid` requires a
+confirmation naming the correct amount before cash can be marked collected —
+the point where a tampered total actually costs money.
+
+Display only: it never refuses an order, so it cannot stop the stall serving.
+
+Items no longer on the menu, and a special that is not running, fall back to the
+stored price and do not raise a warning, so retiring an item cannot flood the
+kitchen with false alarms. Verified against legitimate single-item, multi-line,
+with-sides, takeaway-with-box and daily-special orders, all of which pass clean,
+and against both tampering shapes, which are caught.
+
+**Residual.** The customer's own phone still shows and requests the tampered
+amount; only staff see the true figure. Closing that needs the price list in
+Firebase and per-line `.validate` rules, deployed outside service hours.
+
+### Previously recorded: order totals are decided by the customer's browser
 
 `cartTotal()` runs in the customer's phone, and the PayNow QR is built from
 `pendingOrder.total` client-side. Nothing server-side checks that the total
