@@ -2488,6 +2488,12 @@ function cancelOrder(orderId){
 function markCashPaid(id){
   const o = orders.find(x=>x.id===id);
   if(!o) return;
+  // Collecting cash is the point where a tampered total costs real money.
+  const pc = orderPriceCheck(o);
+  if(!pc.ok && !confirm("\u26a0\ufe0f PRICE MISMATCH\n\nThis order says " + fmtS(o.total)
+      + " but the items come to " + fmtS(pc.expected) + ".\n\n" + pc.notes.join("\n")
+      + "\n\nCollect " + fmtS(pc.expected) + ", not " + fmtS(o.total)
+      + ".\n\nPress OK only once you have the right amount.")) return;
   o.cashCollected = true; o.cashCollectedAt = Date.now();
   ordersRef.child(id).update({cashCollected:true, cashCollectedAt:Date.now()})
     .catch(e=>showError("Mark paid", e));
@@ -2610,6 +2616,64 @@ function renderTakeGo(){
     </div>`;
 }
 
+// ── ORDER PRICE CHECK ─────────────────────────────────────────────────────────
+// The total is worked out on the customer's phone, and an order record can be
+// created by any unauthenticated caller, so neither the total nor the per-line
+// prices that arrive with it can be trusted. A customer could pay $2 for a $20
+// order and their PayNow screenshot would look genuine.
+//
+// The staff device holds the real menu, so it can work out what the order ought
+// to cost and say so before anything is served. This is deliberately display
+// only: a Firebase .validate rule could refuse a tampered order, but Realtime
+// Database rules cannot sum a list, and a rule that wrongly refuses a genuine
+// order mid-service is worse than the problem it solves.
+function menuPriceOf(id){
+  // The daily special never sits in `menu` — it is built from the Firebase
+  // `special` node, which only staff can write, so that price is authoritative.
+  if(id === SPECIAL_ID){
+    const p = special && Number(special.price);
+    return (p || p === 0) && isFinite(p) ? p : null;
+  }
+  for(const cat of (menu || [])){
+    const it = (cat.items || []).find(i=>i.id === id);
+    if(it) return Number(it.price);
+  }
+  return null;   // no longer on the menu: nothing to compare against
+}
+
+function orderPriceCheck(order){
+  const out = {ok:true, expected:0, notes:[]};
+  if(!order || !Array.isArray(order.items)) return out;
+  let total = 0;
+  order.items.forEach(line=>{
+    const qty    = Math.max(0, Number(line.qty) || 0);
+    const stored = Number(line.price) || 0;
+    const real   = menuPriceOf(line.id);
+    const known  = (real !== null && isFinite(real));
+    if(known && Math.abs(real - stored) > 0.005){
+      out.ok = false;
+      out.notes.push(line.name + ": charged " + fmtS(stored) + ", menu says " + fmtS(real));
+    }
+    const extras = Object.values(line.choices || {}).reduce((sum,c)=>{
+      if(Array.isArray(c)) return sum + c.reduce((t,x)=>t + (Number(x && x.price) || 0), 0);
+      return sum + (Number(c && c.price) || 0);
+    }, 0);
+    total += ((known ? real : stored) + extras) * qty;
+  });
+  // Box charge recomputed from the order, not read out of it
+  if(order.dining === "takeaway"){
+    total += order.items.filter(l=>lineNeedsBox(l))
+                        .reduce((s,l)=>s + Math.max(0, Number(l.qty) || 0), 0) * 0.30;
+  }
+  out.expected = Math.round(total * 100) / 100;
+  const claimed = Number(order.total) || 0;
+  if(Math.abs(out.expected - claimed) > 0.005){
+    out.ok = false;
+    out.notes.push("order says " + fmtS(claimed) + ", items come to " + fmtS(out.expected));
+  }
+  return out;
+}
+
 function renderKitchen(){
   renderTakeGo();
   checkNewCustomerReplies();
@@ -2690,6 +2754,7 @@ function renderKitchen(){
         </div>
       </div>
       <div style="padding:12px 16px">
+        ${(()=>{ const pc = orderPriceCheck(order); return pc.ok ? "" : `<div style="background:#DC2626;color:#fff;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:16px;font-weight:900">\u26a0\ufe0f PRICE MISMATCH \u2014 should be ${fmtS(pc.expected)}<div style="font-size:12px;font-weight:600;margin-top:4px;opacity:0.92">${pc.notes.map(escHtml).join("<br>")}</div></div>`; })()}
         ${order.remarks?`<div style="background:#FEF9C3;border:1px solid #FDE68A;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:16px;color:#92400E;font-weight:600">⚠️ ${escHtml(order.remarks)}</div>`:""}
         ${order.staffReply?`<div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:14px;color:#1E40AF;font-weight:600">💬 Sent: ${escHtml(order.staffReply)}</div>`:""}
         ${order.customerReply?`<div style="background:#FFF7ED;border:2px solid #FB923C;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:16px;color:#9A3412;font-weight:700">↩️ Customer: ${escHtml(order.customerReply)}${canCustomerReply(order)?"":` <span style="font-size:11px;font-weight:600;color:#C2410C">• waiting for you</span>`}</div>`:""}
@@ -4876,7 +4941,7 @@ const ordersRef = db.ref("orders");
 // Firebase remembers the signed-in account in this browser, so a staff device
 // survives a refresh without being asked again. Shown in Admin so a device
 // serving a cached older copy can be spotted before the kitchen goes quiet.
-const BUILD = "2026-10-30-live8";
+const BUILD = "2026-12-18-live9";
 
 // ── AUTO-UPDATE ───────────────────────────────────────────────────────────────
 // GitHub Pages lets browsers keep a page for ~10 minutes, and phones/tablets
