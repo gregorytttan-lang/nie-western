@@ -584,7 +584,7 @@ function buildPayNowQR(amount){
   return body+crc16(body);
 }
 const STALL = "NIE Western Food";
-const fmtQ  = n => "#" + String(n).padStart(3,"0");
+const fmtQ  = n => { const x = Number(n); return "#" + String(Number.isFinite(x) ? Math.trunc(x) : 0).padStart(3,"0"); };
 const fmtS  = n => "$" + Number(n).toFixed(2);
 
 function screenshotQR(){
@@ -607,7 +607,7 @@ function toast(msg, color){
   document.body.appendChild(t);
   setTimeout(()=>t.remove(), 3000);
 }
-const uid   = () => "ORD-" + Math.random().toString(36).substr(2,5).toUpperCase();
+const uid   = () => { const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b=new Uint8Array(9); crypto.getRandomValues(b); return "ORD-" + Array.from(b, x => A[x % 32]).join(""); };
 const today = () => new Date().toDateString();
 const tme   = ts => new Date(ts).toLocaleTimeString("en-SG",{hour:"2-digit",minute:"2-digit"});
 
@@ -1579,7 +1579,7 @@ function closeRecoveryModal(){
 function reopenQueueForOrder(orderId){
   // Re-open queue modal for a specific order
   ordersRef.child(orderId).once("value", snap=>{
-    const o = snap.val();
+    const o = cleanOrder(snap.val());
     if(!o){ 
       removeActiveOrder(orderId);
       toast("Order not found — may have been completed", "#78716C");
@@ -2272,7 +2272,7 @@ function startTrackingOrder(orderId){
   trackingOrderId = orderId;
   if(trackingListener) ordersRef.child(orderId).off("value", trackingListener);
   trackingListener = ordersRef.child(orderId).on("value", snap=>{
-    const o = snap.val();
+    const o = cleanOrder(snap.val());
     if(!o) return;
     // Always keep Q number visible
     const qEl = document.getElementById("queue-number");
@@ -2959,6 +2959,38 @@ const FB_CONFIG = {
 };
 firebase.initializeApp(FB_CONFIG);
 const db = firebase.database();
+
+// ── Clean every order that comes in from the database ─────────────────────
+// Anyone can write an order (the customer page has no sign-in), so treat each
+// one as untrusted: no text field may carry < > " ' ` \ (which is how code is
+// smuggled into the kitchen screen), and number fields must be numbers.
+function cleanText(s){
+  return s.replace(/[<>"'`\\]/g, c => ({"<":"‹", ">":"›", '"':"”", "'":"’", "`":"ˋ", "\\":"/"})[c]);
+}
+function cleanDeep(v){
+  if(typeof v === "string") return cleanText(v);
+  if(Array.isArray(v)) return v.map(cleanDeep);
+  if(v && typeof v === "object"){
+    const out = {};
+    Object.keys(v).forEach(k => { out[cleanText(k)] = cleanDeep(v[k]); });
+    return out;
+  }
+  return v;
+}
+function cleanOrder(o){
+  if(!o || typeof o !== "object") return null;
+  const c = cleanDeep(o);
+  c.id = String(c.id || "").replace(/[^A-Za-z0-9_-]/g, "");
+  ["queueNo","total","createdAt","paidAt","collectedAt","cancelledAt","readyAt",
+   "verifiedAt","paymentElapsedSecs","takeawayCharge"].forEach(f => {
+    if(f in c && c[f] != null){ const n = Number(c[f]); c[f] = Number.isFinite(n) ? n : 0; }
+  });
+  c.items = Array.isArray(c.items) ? c.items.filter(i => i && typeof i === "object").map(i => {
+    const q = Number(i.qty), p = Number(i.price);
+    return {...i, qty: Number.isFinite(q) ? q : 0, ...("price" in i ? {price: Number.isFinite(p) ? p : 0} : {})};
+  }) : [];
+  return c;
+}
 const ordersRef = db.ref("orders");
 
 // ── STAFF SESSION ─────────────────────────────────────────────────────────────
@@ -3220,7 +3252,7 @@ setInterval(()=>{
 function attachOrdersListener(){
 ordersRef.on("value", snap=>{
   const data = snap.val();
-  orders = data ? Object.values(data) : [];
+  orders = data ? Object.values(data).map(cleanOrder).filter(Boolean) : [];
 
   // Detect new orders
   if(!isFirstLoad){
