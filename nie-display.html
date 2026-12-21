@@ -15,6 +15,7 @@ if (typeof firebase === 'undefined') {
 }
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
 <script>
 if (typeof firebase === 'undefined' || !firebase.database) {
   document.write('<scr' + 'ipt src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-database-compat.min.js"><\/scr' + 'ipt>');
@@ -200,7 +201,7 @@ var db;
 if(typeof firebase==='undefined'){
   diag('ERROR: Firebase SDK did not load (network blocked CDN). Clear cached files and reload.','#7F1D1D');
 } else {
-  try { firebase.initializeApp(FB); db=firebase.database(); diag('Step 2: Firebase OK. Connecting...'); }
+  try { firebase.initializeApp(FB); try{ if(firebase.appCheck) firebase.appCheck().activate("6LfIOU0uAAAAAJgMgr3PtCA70I2nUJgBXdb9JzBG", true); }catch(e){} db=firebase.database(); diag('Step 2: Firebase OK. Connecting...'); }
   catch(e){ diag('ERROR at Step 2: '+e.message,'#7F1D1D'); }
 }
 

@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-database-compat.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-check-compat.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:#FAF9F7;font-family:'DM Sans',sans-serif;color:#1C1917;min-height:100vh}
@@ -1177,7 +1178,7 @@ const FB_CONFIG = {
   messagingSenderId: "268409247520",
   appId:             "1:268409247520:web:e8a911d37ec031c50ba945"
 };
-firebase.initializeApp(FB_CONFIG);
+firebase.initializeApp(FB_CONFIG); try{ if(firebase.appCheck) firebase.appCheck().activate("6LfIOU0uAAAAAJgMgr3PtCA70I2nUJgBXdb9JzBG", true); }catch(e){}
 const db = firebase.database();
 const ordersRef = db.ref("orders");
 
