@@ -14,7 +14,6 @@ if (typeof firebase === "undefined") {
 }
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
 <script>
 if (typeof firebase === "undefined" || !firebase.database) {
   document.write('<scr' + 'ipt src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-database-compat.min.js"><\/scr' + 'ipt>');
@@ -4934,7 +4933,7 @@ const FB_CONFIG = {
   messagingSenderId: "268409247520",
   appId:             "1:268409247520:web:e8a911d37ec031c50ba945"
 };
-firebase.initializeApp(FB_CONFIG); try{ if(firebase.appCheck) firebase.appCheck().activate("6LfIOU0uAAAAAJgMgr3PtCA70I2nUJgBXdb9JzBG", true); }catch(e){}
+firebase.initializeApp(FB_CONFIG);
 const db = firebase.database();
 const ordersRef = db.ref("orders");
 
