@@ -474,6 +474,21 @@ const CONFIG = {
 // Aliases for backward compat
 const STAFF_EMAIL = CONFIG.STAFF_EMAIL;
 const SHEETS_URL = CONFIG.SHEETS_URL;
+
+// Every row sent to the reports sheet carries the staff sign-in token; the
+// sheet's script refuses rows without a valid one. Customer phones are not
+// signed in, so they send nothing (the staff's daily save covers their orders).
+function postToSheets(payload){
+  const user = firebase.auth().currentUser;
+  if(!user) return Promise.reject(new Error("Staff not signed in"));
+  return user.getIdToken().then(idToken=>
+    fetch(SHEETS_URL, {method:"POST", body:JSON.stringify({...payload, idToken})})
+  ).then(r=>r.text()).then(t=>{
+    let res = null; try{ res = JSON.parse(t); }catch(e){}
+    if(res && (res.status==="unauthorized" || res.status==="error")) throw new Error(res.message || res.status);
+    return res;
+  });
+}
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── CHINESE TRANSLATION ─────────────────────────────────────────────────────
@@ -2141,7 +2156,7 @@ async function confirmPayment(paymentMethod='paynow'){
         top4:topItems[3]||"", top5:topItems[4]||"",
         note: "Snacks order"
       };
-      fetch(SHEETS_URL, {method:"POST", body:JSON.stringify(snacksData)}).catch(()=>{});
+      postToSheets(snacksData).catch(()=>{});
     } catch(e){}
     cart = []; pendingOrder = null;
     clearRemarks();
@@ -4145,7 +4160,7 @@ function doSaveDailyToSheets(dayKey){
   };
 
   // Save daily sales first, then save all payouts
-  fetch(SHEETS_URL, {method:"POST", body:JSON.stringify(data)})
+  postToSheets(data)
     .then(()=>{
       // Mark the day as saved so other tablets warn before saving again
       try{ db.ref("archives/sheets_saved").child(dayKey).set({at: Date.now()}); }catch(e){}
@@ -4156,7 +4171,7 @@ function doSaveDailyToSheets(dayKey){
       if(toSend.length){
         const payoutPromises = toSend.map(p=>{
           const pd = {type:"payout", date:p.date, supplier:p.supplier, item:p.item, amount:p.amount, notes:p.notes||""};
-          return fetch(SHEETS_URL, {method:"POST", body:JSON.stringify(pd)});
+          return postToSheets(pd);
         });
         return Promise.all(payoutPromises).then(()=>{
           // Mark as sent in Firebase so another device won't send them again
@@ -4176,7 +4191,7 @@ function doSaveDailyToSheets(dayKey){
 
 function savePayoutToSheets(p){
   const data = {type:"payout", date:p.date, supplier:p.supplier, item:p.item, amount:p.amount, notes:p.notes||""};
-  fetch(SHEETS_URL, {method:"POST", body:JSON.stringify(data)})
+  postToSheets(data)
     .then(()=>{ toast("✅ Payout saved to Google Sheets!"); })
     .catch(()=>toast("❌ Failed to connect.","#DC2626"));
 }
@@ -4973,7 +4988,7 @@ const ordersRef = db.ref("orders");
 // Firebase remembers the signed-in account in this browser, so a staff device
 // survives a refresh without being asked again. Shown in Admin so a device
 // serving a cached older copy can be spotted before the kitchen goes quiet.
-const BUILD = "2026-12-21-live10";
+const BUILD = "2026-12-21-live11";
 
 // ── AUTO-UPDATE ───────────────────────────────────────────────────────────────
 // GitHub Pages lets browsers keep a page for ~10 minutes, and phones/tablets

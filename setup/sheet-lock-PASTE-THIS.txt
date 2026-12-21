@@ -1,0 +1,64 @@
+NIE Western — lock the sales sheet (staff tablet only)
+=====================================================
+
+DO THIS AFTER SERVICE, not during lunch.
+
+1. Open the NIE sales Google Sheet → Extensions → Apps Script.
+2. In the code, find this line:
+       function doPost(e) {
+   Change it to:
+       function doPostOriginal_(e) {
+   (Only that one word changes. Do not delete anything.)
+3. Go to the very bottom of the code and paste EVERYTHING between the two lines below.
+4. Click Save (the disk icon).
+5. At the top, choose "authorizeLoginCheck" in the drop-down, click Run, and allow the
+   permissions. The log at the bottom must say:  OK: fake login refused
+6. Deploy → Manage deployments → click the pencil (Edit) → Version: "New version" → Deploy.
+   IMPORTANT: use Manage deployments, NOT "New deployment" — that keeps the same web address.
+7. Test: on the kitchen tablet, Admin → save a payout or "Save to Sheets". It should say ✅.
+
+----------------------------- copy from here -----------------------------
+
+var NIE_STAFF_EMAIL = "staff@niewestern.local";
+var NIE_FIREBASE_WEB_KEY = "AIzaSyBrHuYcjnClmxjzA2RITIVuJQ-LwCCC47E"; // public web key from the till page
+
+// Returns "" if the token belongs to the staff account, otherwise the reason.
+function nieStaffCheck_(idToken) {
+  if (!idToken) return "no sign-in token sent";
+  var res = UrlFetchApp.fetch(
+    "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + NIE_FIREBASE_WEB_KEY, {
+      method: "post", contentType: "application/json",
+      headers: { Referer: "https://gregorytttan-lang.github.io/" },
+      payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true
+    });
+  var body = {};
+  try { body = JSON.parse(res.getContentText()); } catch (x) {}
+  if (res.getResponseCode() !== 200) {
+    return "login check failed (" + res.getResponseCode() + " " + ((body.error && body.error.message) || "") + ")";
+  }
+  var users = body.users || [];
+  if (users.length !== 1) return "no such account";
+  if (users[0].email !== NIE_STAFF_EMAIL) return "wrong account";
+  return "";
+}
+
+// Run once from the editor (step 5). Must log "OK: fake login refused".
+function authorizeLoginCheck() {
+  Logger.log(nieStaffCheck_("not-a-real-token") === "" ? "UNEXPECTED: fake login accepted" : "OK: fake login refused");
+}
+
+// The sheet's front door: checks the staff sign-in, then hands the row to the old code.
+function doPost(e) {
+  var data;
+  try { data = JSON.parse(e.postData.contents); } catch (x) { data = null; }
+  var why = data ? nieStaffCheck_(data.idToken) : "unreadable row";
+  if (why) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "unauthorized", message: why }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  delete data.idToken;
+  e.postData.contents = JSON.stringify(data);
+  return doPostOriginal_(e);
+}
+
+----------------------------- copy to here -----------------------------
