@@ -369,7 +369,7 @@ Still open, deliberately or not yet done:
 | `queue`, `queue_display`, `availability`, `board_soldout` world-writable | Accepted. `nie-display.html` runs unattended with no sign-in and writes to all four. Nuisance risk only — no money data or order history is reachable. |
 | Apps Script `SHEETS_URL` public | Anyone who reads the page source can POST rows into the sales spreadsheet. Needs a redeployment — see Step 3. |
 | Sign-out button not deployed | Written and on the branch, not yet merged. Without it a tablet stays signed in indefinitely. |
-| `nie_western_v2.html`, `nie_western_quickpos.html` still published | Both still carry the old `STAFF_PWD` in source. The password no longer grants anything — the rules require a Firebase account the old files never obtain — so an intruder reaches an empty screen. Dead weight worth deleting. |
+| `nie_western_quickpos.html` still published | **Removed 2026-12-21.** `nie_western_v2.html` (the customer QR page) still carries the old `STAFF_PWD` in source; the password grants nothing. |
 | `index.html`, `kitchen.html` still published | Address `nie_western/orders`, a prefix no rule covers. Non-functional. |
 
 ## Do this now, while the stall is trading## Do this now, while the stall is trading
